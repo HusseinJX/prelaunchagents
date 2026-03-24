@@ -61,3 +61,28 @@ Every phase writes `output/session_{timestamp}.json`. Pass `--resume output/sess
 ## Checkpoint 2 — OVERVIEW.md created and repo committed
 
 Added OVERVIEW.md to document project origin and build checkpoint. Initialized git repository and made initial commit covering all 16 project files.
+
+---
+
+## Checkpoint 3 — Clarifications + demo app defined
+
+### ClorSyn clarification
+There is no ClorSyn app. That was a typo/misunderstanding. The actual product being built is **Deployer** (at `/Users/xen/Desktop/deployer`).
+
+### What Deployer is
+A Next.js app that automates deployment and monetization of other apps. It connects to AppShelf (a companion app) to fetch a list of local projects, then:
+- Analyzes the codebase (language, framework, app type)
+- Uses Claude to recommend a deployment strategy and generate a landing page
+- Sets up Stripe monetization (one-time, subscription, or free)
+- Deploys to Vercel (or provides Mac App Store / DMG instructions for native apps)
+- Returns live URLs for the landing page, app, and payment link
+
+### Integration vision
+Deployer is the upstream source of app descriptions and ICP info. Eventually PreLaunchAgents will be fed directly from Deployer's app metadata. For now, descriptions are passed manually via CLI.
+
+### Demo app for first simulation run
+**App:** Private local AI therapist
+**Description:** Takes your mental health input and acts as a personal therapist. Learns about you over time. Draws from the best psychotherapists and psychology research to deliver highly accurate, therapeutic psychotherapy-quality conversations. Runs entirely on your local machine — private, secure, no cloud.
+
+### Status
+Pipeline ready. MiroShark was not running at time of this checkpoint — needs to be started before `python main.py run` can execute.
