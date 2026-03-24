@@ -3,8 +3,9 @@ from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
-    anthropic_api_key: str
-    anthropic_model: str = "claude-sonnet-4-6"
+    llm_base_url: str = "http://localhost:11434/v1"
+    llm_api_key: str = "ollama"
+    llm_model: str = "gpt-oss:20b"
     miroshark_url: str = "http://localhost:5001/api"
     poll_interval_seconds: float = 5.0
     poll_max_attempts: int = 120

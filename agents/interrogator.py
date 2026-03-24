@@ -7,7 +7,7 @@ import json
 import logging
 from pathlib import Path
 
-import anthropic
+from openai import AsyncOpenAI
 
 from agents.icp_generator import ICPDocument
 from agents.miroshark_client import MiroSharkClient
@@ -31,7 +31,7 @@ CORE_QUESTION_TEMPLATES = [
 class Interrogator:
     def __init__(
         self,
-        claude_client: anthropic.AsyncAnthropic,
+        claude_client: AsyncOpenAI,
         miroshark_client: MiroSharkClient,
         model: str,
     ):
@@ -62,13 +62,13 @@ class Interrogator:
             .replace("{core_question_templates}", core_templates_str)
         )
 
-        resp = await self._claude.messages.create(
+        resp = await self._claude.chat.completions.create(
             model=self._model,
             max_tokens=1024,
             messages=[{"role": "user", "content": prompt}],
         )
 
-        text = resp.content[0].text.strip()
+        text = resp.choices[0].message.content.strip()
 
         # Extract JSON array from response
         try:

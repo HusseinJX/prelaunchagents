@@ -116,8 +116,11 @@ class MiroSharkClient:
 
     async def health(self) -> bool:
         try:
-            r = await self._get("/health")
-            return r.get("status") == "ok"
+            # /health lives at the root host, not under /api
+            host = self.base_url.split("/api")[0]
+            r = await self._http.get(f"{host}/health")
+            r.raise_for_status()
+            return r.json().get("status") == "ok"
         except Exception:
             return False
 

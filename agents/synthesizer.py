@@ -7,7 +7,7 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-import anthropic
+from openai import AsyncOpenAI
 
 from agents.icp_generator import ICPDocument
 
@@ -17,7 +17,7 @@ _PROMPTS_DIR = Path(__file__).parent.parent / "prompts"
 
 
 class Synthesizer:
-    def __init__(self, client: anthropic.AsyncAnthropic, model: str):
+    def __init__(self, client: AsyncOpenAI, model: str):
         self._client = client
         self._model = model
         self._synthesis_template = (_PROMPTS_DIR / "strategy_synthesis.md").read_text()
@@ -55,13 +55,16 @@ class Synthesizer:
         log.info("[synthesis] Sending synthesis prompt (~%d chars) to Claude...", len(prompt))
 
         full_response = ""
-        async with self._client.messages.stream(
+        stream = await self._client.chat.completions.create(
             model=self._model,
             max_tokens=4096,
             messages=[{"role": "user", "content": prompt}],
-        ) as stream:
-            async for text in stream.text_stream:
-                full_response += text
+            stream=True,
+        )
+        async for chunk in stream:
+            delta = chunk.choices[0].delta.content
+            if delta:
+                full_response += delta
 
         return full_response
 

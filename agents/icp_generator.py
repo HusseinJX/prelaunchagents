@@ -9,10 +9,11 @@ knowledge graph that drives persona generation.
 import asyncio
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import anthropic
+from openai import AsyncOpenAI
 
 log = logging.getLogger(__name__)
 
@@ -44,7 +45,7 @@ class SimulationBrief:
 
 
 class ICPGenerator:
-    def __init__(self, client: anthropic.AsyncAnthropic, model: str):
+    def __init__(self, client: AsyncOpenAI, model: str):
         self._client = client
         self._model = model
         self._system = _load_prompt("icp_system.md")
@@ -74,56 +75,42 @@ class ICPGenerator:
     async def _identify_segments(
         self, app_description: str, product_name: str, num_segments: int
     ) -> list[dict]:
-        """Returns list of {name, label, rationale} dicts via tool_use for reliable JSON."""
-        tools = [
-            {
-                "name": "record_segments",
-                "description": "Record the identified ICP segments",
-                "input_schema": {
-                    "type": "object",
-                    "properties": {
-                        "segments": {
-                            "type": "array",
-                            "items": {
-                                "type": "object",
-                                "properties": {
-                                    "name": {"type": "string", "description": "snake_case identifier"},
-                                    "label": {"type": "string", "description": "Human-readable name, e.g. 'Indie Hackers'"},
-                                    "rationale": {"type": "string", "description": "Why this segment is a strong ICP"},
-                                },
-                                "required": ["name", "label", "rationale"],
-                            },
-                            "minItems": num_segments,
-                            "maxItems": num_segments,
-                        }
-                    },
-                    "required": ["segments"],
-                },
-            }
-        ]
+        """Returns list of {name, label, rationale} dicts via JSON output."""
+        prompt = (
+            f"Identify the {num_segments} most distinct and promising ICP segments for this product.\n\n"
+            f"Product name: {product_name}\n\nDescription:\n{app_description}\n\n"
+            f"Reply with ONLY a JSON array of exactly {num_segments} objects, each with:\n"
+            f'  "name": snake_case identifier\n'
+            f'  "label": human-readable name (e.g. "Indie Hackers")\n'
+            f'  "rationale": one sentence on why this is a strong ICP\n\n'
+            f"Example format:\n"
+            f'[{{"name": "indie_hackers", "label": "Indie Hackers", "rationale": "..."}}]\n\n'
+            f"Output ONLY the JSON array, no markdown fences, no extra text."
+        )
 
-        resp = await self._client.messages.create(
+        resp = await self._client.chat.completions.create(
             model=self._model,
             max_tokens=1024,
-            system=self._system,
-            tools=tools,
-            tool_choice={"type": "any"},
             messages=[
-                {
-                    "role": "user",
-                    "content": (
-                        f"Identify the {num_segments} most distinct and promising ICP segments for this product.\n\n"
-                        f"Product name: {product_name}\n\nDescription:\n{app_description}"
-                    ),
-                }
+                {"role": "system", "content": self._system},
+                {"role": "user", "content": prompt},
             ],
         )
 
-        for block in resp.content:
-            if block.type == "tool_use" and block.name == "record_segments":
-                return block.input["segments"]
+        text = resp.choices[0].message.content.strip()
 
-        raise ValueError("ICP segment identification failed — no tool call returned")
+        # Strip markdown fences if model adds them anyway
+        text = re.sub(r"^```[a-z]*\n?", "", text)
+        text = re.sub(r"\n?```$", "", text)
+
+        try:
+            segments = json.loads(text.strip())
+            if isinstance(segments, list) and len(segments) >= num_segments:
+                return segments[:num_segments]
+        except json.JSONDecodeError:
+            pass
+
+        raise ValueError(f"ICP segment identification failed — could not parse JSON from: {text[:300]}")
 
     async def _generate_segment_doc(
         self, app_description: str, product_name: str, segment: dict
@@ -137,14 +124,16 @@ class ICPGenerator:
             .replace("{segment_rationale}", segment["rationale"])
         )
 
-        resp = await self._client.messages.create(
+        resp = await self._client.chat.completions.create(
             model=self._model,
             max_tokens=2048,
-            system=self._system,
-            messages=[{"role": "user", "content": prompt}],
+            messages=[
+                {"role": "system", "content": self._system},
+                {"role": "user", "content": prompt},
+            ],
         )
 
-        content = resp.content[0].text
+        content = resp.choices[0].message.content
 
         # Extract pain points as a simple heuristic (lines under "## The Problem We Solve")
         pain_points: list[str] = []
@@ -183,11 +172,13 @@ class ICPGenerator:
             .replace("{segment_summaries}", segment_summaries)
         )
 
-        resp = await self._client.messages.create(
+        resp = await self._client.chat.completions.create(
             model=self._model,
             max_tokens=1536,
-            system=self._system,
-            messages=[{"role": "user", "content": prompt}],
+            messages=[
+                {"role": "system", "content": self._system},
+                {"role": "user", "content": prompt},
+            ],
         )
 
-        return SimulationBrief(content=resp.content[0].text)
+        return SimulationBrief(content=resp.choices[0].message.content)

@@ -13,7 +13,7 @@ import logging
 import sys
 from pathlib import Path
 
-import anthropic
+import openai
 import typer
 from rich.console import Console
 from rich.panel import Panel
@@ -89,7 +89,10 @@ async def _run_pipeline(
         title="Pre-Launch Simulation",
     ))
 
-    claude = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
+    claude = openai.AsyncOpenAI(
+        base_url=settings.llm_base_url,
+        api_key=settings.llm_api_key,
+    )
 
     async with MiroSharkClient(
         base_url=settings.miroshark_url,
@@ -120,7 +123,7 @@ async def _run_pipeline(
         # ── Stage 1: ICP Generation ─────────────────────────────────────
         console.print(Rule("[bold]Stage 1 — ICP Document Generation[/bold]"))
 
-        icp_gen = ICPGenerator(client=claude, model=settings.anthropic_model)
+        icp_gen = ICPGenerator(client=claude, model=settings.llm_model)
         icp_docs, sim_brief = await icp_gen.generate(
             app_description=description,
             product_name=product_name,
@@ -157,7 +160,7 @@ async def _run_pipeline(
                 interrogator = Interrogator(
                     claude_client=claude,
                     miroshark_client=miroshark,
-                    model=settings.anthropic_model,
+                    model=settings.llm_model,
                 )
                 questions = await interrogator.generate_questions(
                     app_description=description,
@@ -183,7 +186,7 @@ async def _run_pipeline(
 
         # ── Stage 6: Strategy Synthesis ──────────────────────────────────
         console.print(Rule("[bold]Stage 6 — Strategy Synthesis[/bold]"))
-        synthesizer = Synthesizer(client=claude, model=settings.anthropic_model)
+        synthesizer = Synthesizer(client=claude, model=settings.llm_model)
         strategy = await synthesizer.synthesize(
             app_description=description,
             product_name=product_name,
